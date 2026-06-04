@@ -418,23 +418,33 @@
             font-size: 11px;
             font-weight: 600;
         }
+
+        pre {
+            background: #111827;
+            padding: 12px;
+            border-radius: 8px;
+            overflow-x: auto;
+            margin-top: 8px;
+            margin-bottom: 8px;
+        }
+
+        code {
+            font-family: Consolas, monospace;
+            color: #e5e7eb;
+        }
     </style>
 </head>
 <body>
     <!-- Header -->
     <div class="header">
-        <div class="header-title">⚡ AI Chat</div>
-        <div class="url-container">
-            <input 
-                type="text" 
-                id="urlInput" 
-                class="url-input" 
-                placeholder="Enter backend URL (e.g., http://localhost:8000)"
-                value="http://localhost:8000"
-            />
-            <button class="btn-primary" id="connectBtn">Connect</button>
-            <button class="btn-secondary" id="clearBtn">Clear</button>
-            <div class="status-indicator" id="statusIndicator"></div>
+        <div class="header-title">
+            ⚡ Qwen2.5-Coder 3B
+        </div>
+
+        <div class="button-group">
+            <button class="btn-secondary" id="clearBtn">
+                Clear Memory
+            </button>
         </div>
     </div>
 
@@ -462,21 +472,14 @@
 
     <script>
         // State
-        let backendUrl = localStorage.getItem('backendUrl') || 'http://localhost:8000';
         let isConnected = false;
         let isLoading = false;
 
         // Elements
-        const urlInput = document.getElementById('urlInput');
-        const connectBtn = document.getElementById('connectBtn');
         const clearBtn = document.getElementById('clearBtn');
         const chatContainer = document.getElementById('chatContainer');
         const messageInput = document.getElementById('messageInput');
         const sendBtn = document.getElementById('sendBtn');
-        const statusIndicator = document.getElementById('statusIndicator');
-
-        // Set initial URL
-        urlInput.value = backendUrl;
 
         // Auto-resize textarea
         messageInput.addEventListener('input', () => {
@@ -492,17 +495,6 @@
             }
         });
 
-        // Connect button
-        connectBtn.addEventListener('click', () => {
-            backendUrl = urlInput.value.trim();
-            if (!backendUrl) {
-                showError('Please enter a valid URL');
-                return;
-            }
-            localStorage.setItem('backendUrl', backendUrl);
-            testConnection();
-        });
-
         // Clear button
         clearBtn.addEventListener('click', () => {
             if (confirm('Clear all messages?')) {
@@ -512,7 +504,7 @@
                         <div>Chat cleared</div>
                     </div>
                 `;
-                fetch(`${backendUrl}/clear`, { method: 'POST' })
+                fetch('/clear', { method: 'POST' })
                     .catch(() => {});
             }
         });
@@ -522,31 +514,37 @@
 
         // Test connection
         async function testConnection() {
+
             try {
-                connectBtn.disabled = true;
-                const response = await fetch(`${backendUrl}/health`);
-                if (response.ok) {
-                    isConnected = true;
-                    statusIndicator.classList.add('connected');
-                    statusIndicator.classList.remove('error');
-                    sendBtn.disabled = false;
-                    messageInput.focus();
-                    
-                    // Clear empty state
-                    if (chatContainer.querySelector('.empty-state')) {
-                        chatContainer.innerHTML = '';
-                    }
-                } else {
-                    throw new Error('Health check failed');
+
+                const response =
+                    await fetch('/health');
+
+                if (!response.ok) {
+                    throw new Error(
+                        'Server unavailable'
+                    );
                 }
+
+                isConnected = true;
+
+                sendBtn.disabled = false;
+
+                if (
+                    chatContainer.querySelector(
+                        '.empty-state'
+                    )
+                ) {
+                    chatContainer.innerHTML = '';
+                }
+
             } catch (error) {
+
                 isConnected = false;
-                statusIndicator.classList.remove('connected');
-                statusIndicator.classList.add('error');
-                sendBtn.disabled = true;
-                showError(`Connection failed: ${error.message}`);
-            } finally {
-                connectBtn.disabled = false;
+
+                showError(
+                    'Backend unavailable'
+                );
             }
         }
 
@@ -577,7 +575,7 @@
             chatContainer.scrollTop = chatContainer.scrollHeight;
 
             try {
-                const response = await fetch(`${backendUrl}/chat`, {
+                const response = await fetch('/chat', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ message })
@@ -605,7 +603,7 @@
             messageEl.innerHTML = `
                 <div>
                     <div class="message-label">${role === 'user' ? 'You' : 'Assistant'}</div>
-                    <div class="message-content">${escapeHtml(text)}</div>
+                    <div class="message-content">${formatMessage(text)}</div>
                 </div>
             `;
             chatContainer.appendChild(messageEl);
@@ -628,12 +626,63 @@
             return div.innerHTML;
         }
 
-        // Auto-connect on load
-        window.addEventListener('load', () => {
-            if (backendUrl) {
-                testConnection();
+        // Format message with code blocks
+        function formatMessage(text) {
+
+            return escapeHtml(text)
+
+                .replace(
+                    /```([\s\S]*?)```/g,
+                    '<pre><code>$1</code></pre>'
+                )
+
+                .replace(
+                    /\n/g,
+                    '<br>'
+                );
+        }
+
+        // Load chat history
+        async function loadHistory() {
+
+            try {
+
+                const response =
+                    await fetch('/memory');
+
+                if (!response.ok) return;
+
+                const messages =
+                    await response.json();
+
+                chatContainer.innerHTML = '';
+
+                for (const msg of messages) {
+
+                    addMessage(
+                        msg.content,
+                        msg.role
+                    );
+                }
+
+            } catch (e) {
+                console.log(e);
             }
-        });
+        }
+
+        // Auto-connect on load
+        window.addEventListener(
+            'load',
+            async () => {
+
+                await testConnection();
+
+                if (isConnected) {
+                    await loadHistory();
+                }
+
+            }
+        );
     </script>
 </body>
 </html>
